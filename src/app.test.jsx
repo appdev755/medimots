@@ -1,9 +1,9 @@
 import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react'
 import App,{norm} from './App.jsx'
 import {MODES} from './data.js'
-import {ADS} from './ads.js'
+import {ADS,initAds} from './ads.js'
 const KEY='medimots_v2',ALL=Object.keys(MODES)
-beforeEach(()=>localStorage.clear());afterEach(()=>{cleanup();ADS.provider=null})
+beforeEach(()=>localStorage.clear());afterEach(()=>{cleanup();ADS.provider=null;ADS.client='';document.querySelectorAll('script[src*="adsbygoogle"]').forEach(e=>e.remove())})
 const mount=()=>{render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Commencer'}))}
 const btn=n=>screen.getByRole('button',{name:n})
 const coins=()=>document.querySelector('.pill').textContent
@@ -38,3 +38,12 @@ test('pub interstitielle tous les 3 niveaux',()=>{save({unlocked:ALL});mount();o
 test('espace pub sur l’accueil et nouvelles données',()=>{mount();expect(screen.getByText('Espace publicitaire')).toBeTruthy();expect(MODES.hormones.levels.length).toBeGreaterThanOrEqual(26);expect(MODES.signes.levels.length).toBeGreaterThanOrEqual(15);expect(MODES.symptomes.levels.length).toBeGreaterThanOrEqual(15);const all=Object.values(MODES.maladies.levels).map(l=>l.a[0]);expect(all.map(norm)).toContain('ulcere');expect(all.map(norm)).toContain('typhoide')})
 
 test('écran d’ouverture: logo, message anti-triche, puis accueil',()=>{render(<App/>);expect(screen.getByAltText('MEDIMOTS')).toBeTruthy();expect(screen.getByText(/pas pour tricher/)).toBeTruthy();expect(screen.queryByRole('button',{name:'Jouer'})).toBeNull();fireEvent.click(btn('Commencer'));expect(btn('Jouer')).toBeTruthy();expect(screen.queryByText(/pas pour tricher/)).toBeNull()})
+
+test('AdSense: pas d’initialisation sans identifiant',()=>{initAds();expect(ADS.provider).toBeNull();expect(document.querySelector('script[src*="adsbygoogle"]')).toBeNull()})
+test('AdSense: récompense seulement si la pub est vue jusqu’au bout',async()=>{ADS.client='ca-pub-test';ADS.test=true;initAds();const s=document.querySelector('script[src*="adsbygoogle"]');expect(s.src).toContain('client=ca-pub-test');expect(s.getAttribute('data-adbreak-test')).toBe('on')
+ window.adBreak=o=>{o.beforeReward(()=>{o.beforeAd();o.adViewed();o.afterAd();o.adBreakDone({})})};expect(await ADS.provider.showRewarded()).toBe(true)
+ window.adBreak=o=>{o.beforeReward(()=>{o.beforeAd();o.adDismissed();o.afterAd();o.adBreakDone({})})};expect(await ADS.provider.showRewarded()).toBe(false)
+ window.adBreak=o=>{o.adBreakDone({})};expect(await ADS.provider.showRewarded()).toBe(false)})
+test('AdSense: interstitielle réelle à la place de l’écran de remplacement',()=>{let called=0;ADS.provider={showRewarded:async()=>false,showInterstitial:()=>{called++}};save({unlocked:ALL});mount();open('Hormones');for(let i=0;i<3;i++){type(MODES.hormones.levels[i].a[0]);fireEvent.click(btn(/Continuer/))};expect(called).toBe(1);expect(screen.queryByRole('button',{name:'Fermer'})).toBeNull()})
+
+test('politique de confidentialité: depuis Info, avec contact',()=>{mount();fireEvent.click(btn('Info'));fireEvent.click(btn(/Politique de confidentialité/));expect(screen.getByText(/Peon910@gmail.com/)).toBeTruthy();expect(screen.getByText(/Google AdSense/)).toBeTruthy()})
